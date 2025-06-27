@@ -95,7 +95,7 @@ void setup() {
     Serial.println("Could not find INA219 sensor!");
   }
 
-  timer.setInterval(15000L, updateSensors); // ทุก 1 นาที
+  timer.setInterval(15000L, updateSensors); // 15 sec
 }
 
 void loop() {
