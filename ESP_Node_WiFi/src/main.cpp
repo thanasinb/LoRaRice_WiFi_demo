@@ -47,20 +47,18 @@ void updateSensors() {
   Serial.print(" % | Distance: "); Serial.print(adjustedDistance);
   Serial.print(" cm | Voltage: "); Serial.println(busvoltage);
 
-  Blynk.virtualWrite(V5, statusNode);
   Blynk.virtualWrite(V1, adjustedDistance);
-  Blynk.virtualWrite(V4, busvoltage);
   Blynk.virtualWrite(V2, temp);
   Blynk.virtualWrite(V3, hum);
+  Blynk.virtualWrite(V4, busvoltage);
+  Blynk.virtualWrite(V5, statusNode);
 }
 
 void setup() {
   Serial.begin(115200);
 
-  WiFi.disconnect(true, true);
   WiFiManager wm;
-
-  if (!wm.startConfigPortal("ESP32-Setup")) {
+  if (!wm.startConfigPortal("ESP32-Setup-LoRaRice")) {
     Serial.println("Failed to connect to WiFi, restarting...");
     delay(3000);
     ESP.restart();
@@ -97,7 +95,7 @@ void setup() {
     Serial.println("Could not find INA219 sensor!");
   }
 
-  timer.setInterval(60000L, updateSensors); // ทุก 1 นาที
+  timer.setInterval(15000L, updateSensors); // ทุก 1 นาที
 }
 
 void loop() {
