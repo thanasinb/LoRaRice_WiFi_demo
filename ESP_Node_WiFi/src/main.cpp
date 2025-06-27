@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
+#include <WiFiManager.h>         
 #include <BlynkSimpleEsp32.h>
 #include <Adafruit_BME280.h>
 #include <Adafruit_Sensor.h>
@@ -14,9 +15,6 @@
 Adafruit_VL53L1X vl53 = Adafruit_VL53L1X();
 Adafruit_BME280 bme;
 Adafruit_INA219 ina219;
-
-char ssid[] = "TP-Link_A287";
-char pass[] = "66845355";
 
 BlynkTimer timer;
 
@@ -31,75 +29,78 @@ float power_mW = 0;
 float loadvoltage = 0;
 bool statusNode = true;
 
+void updateSensors() {
+  temp = bme.readTemperature();
+  hum = bme.readHumidity();
 
-void updateSensors(){
-    temp = bme.readTemperature();
-    hum = bme.readHumidity();
+  distance = vl53.distance() / 10.0;
+  adjustedDistance = 50.0 - distance;
 
-    distance = vl53.distance() / 10.0;
-    adjustedDistance = 50.0 - distance;
+  shuntvoltage = ina219.getShuntVoltage_mV();
+  busvoltage = ina219.getBusVoltage_V();
+  current_mA = ina219.getCurrent_mA();
+  power_mW = ina219.getPower_mW();
+  loadvoltage = busvoltage + (shuntvoltage / 1000.0);
 
-    shuntvoltage = ina219.getShuntVoltage_mV();
-    busvoltage = ina219.getBusVoltage_V();
-    current_mA = ina219.getCurrent_mA();
-    power_mW = ina219.getPower_mW();
-    loadvoltage = busvoltage + (shuntvoltage / 1000.0);
+  Serial.print("Temp: "); Serial.print(temp);
+  Serial.print(" °C | Hum: "); Serial.print(hum);
+  Serial.print(" % | Distance: "); Serial.print(adjustedDistance);
+  Serial.print(" cm | Voltage: "); Serial.println(busvoltage);
 
-    Serial.print("Temp: "); Serial.print(temp);
-    Serial.print(" °C | Hum: "); Serial.print(hum);
-    Serial.print(" % | Distance: "); Serial.print(adjustedDistance);
-    Serial.print(" cm | Voltage: "); Serial.println(busvoltage);
-
-
-    Blynk.virtualWrite(V5, statusNode);         // Node status (0 = offline, 1 = online)
-    Blynk.virtualWrite(V1, adjustedDistance);   // Water level
-    Blynk.virtualWrite(V4, busvoltage);         // Battery voltage
-    Blynk.virtualWrite(V2, temp);               // Temperature
-    Blynk.virtualWrite(V3, hum);                // Humidity
+  Blynk.virtualWrite(V5, statusNode);
+  Blynk.virtualWrite(V1, adjustedDistance);
+  Blynk.virtualWrite(V4, busvoltage);
+  Blynk.virtualWrite(V2, temp);
+  Blynk.virtualWrite(V3, hum);
 }
-
 
 void setup() {
   Serial.begin(115200);
-  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+
+  WiFi.disconnect(true, true);
+  WiFiManager wm;
+
+  if (!wm.startConfigPortal("ESP32-Setup")) {
+    Serial.println("Failed to connect to WiFi, restarting...");
+    delay(3000);
+    ESP.restart();
+  }
+  Serial.println("WiFi Connected!");
+
+  Blynk.begin(BLYNK_AUTH_TOKEN, WiFi.SSID().c_str(), WiFi.psk().c_str());
 
   Wire.begin();
+
   if (!vl53.begin(0x29, &Wire)) {
     Serial.print(F("Error on init of VL sensor: "));
     Serial.println(vl53.vl_status);
     while (1) delay(10);
   }
-  Serial.println(F("VL53L1X sensor OK!"));
-  Serial.print(F("Sensor ID: 0x"));
-  Serial.println(vl53.sensorID(), HEX);
 
+  Serial.println(F("VL53L1X sensor OK!"));
   if (!vl53.startRanging()) {
-    Serial.print(F("Couldn't start ranging: "));
-    Serial.println(vl53.vl_status);
+    Serial.println(F("VL53L1X failed to start"));
     while (1) delay(10);
   }
-  Serial.println(F("Ranging started"));
 
   vl53.setTimingBudget(500);
-  Serial.print(F("Timing budget (ms): "));
-  Serial.println(vl53.getTimingBudget());
-  vl53.VL53L1X_SetOffset(25); 
-  vl53.VL53L1X_SetXtalk(0); 
-  vl53.VL53L1X_SetDistanceMode(2); 
-  vl53.VL53L1X_SetROI(5,5);
+  vl53.VL53L1X_SetOffset(25);
+  vl53.VL53L1X_SetXtalk(0);
+  vl53.VL53L1X_SetDistanceMode(2);
+  vl53.VL53L1X_SetROI(5, 5);
 
-if (!bme.begin(0x76)) {
-  Serial.println("Could not find BME280 sensor!");
+  if (!bme.begin(0x76)) {
+    Serial.println("Could not find BME280 sensor!");
+  }
+
+  if (!ina219.begin()) {
+    Serial.println("Could not find INA219 sensor!");
+  }
+
+  timer.setInterval(60000L, updateSensors); // ทุก 1 นาที
 }
 
-if (!ina219.begin()) {
-  Serial.println("Could not find INA219 sensor!");
-}
-
-  timer.setInterval(60000L, updateSensors);
-}
-
-void loop(){
+void loop() {
   Blynk.run();
   timer.run();
 }
